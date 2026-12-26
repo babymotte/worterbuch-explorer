@@ -15,6 +15,7 @@ import DataObjectIcon from "@mui/icons-material/DataObject";
 import LinkIcon from "@mui/icons-material/Link";
 import { useServers } from "./ServerManagement";
 import { useConnectedAddress } from "./lastConnectedAddresses";
+import { toGetUrl } from "./apiUrl";
 
 export default function CopyButton({ ...props }) {
   const [hovering, setHovering] = React.useState(false);
@@ -105,11 +106,7 @@ export default function CopyButton({ ...props }) {
 
   const copyLink = (e) => {
     if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(
-        server
-          .replace("ws", "http")
-          .replace("/ws", `/api/v1/get/${props.wbkey}`)
-      );
+      navigator.clipboard.writeText(toGetUrl(server, props.wbkey));
       setSuccessText("Copied link to clipboard.");
       setSuccessOpen(true);
     } else {

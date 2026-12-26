@@ -296,3 +296,29 @@ test.each([
     `${apiUrl}/import`,
   ]);
 });
+
+test.each([
+  ["ws", "a:8080", "some/key", "http://a:8080/api/v1/get/some/key"],
+  ["wss", "ws1.example", "some/key", "https://ws1.example/api/v1/get/some/key"],
+  ["ws", "wsserver:80", "50% off", "http://wsserver:80/api/v1/get/50%25%20off"],
+])("API links for %s://%s and key %s", async (scheme, endpoint, key, url) => {
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  await startApp([{ scheme, endpoints: [endpoint] }]);
+  const client = await accept(attempts[0]);
+  await click(screen.getByText("Subscribe"));
+  await act(async () =>
+    client.subscriptions[0].onEvent({ keyValuePairs: [{ key, value: 1 }] }),
+  );
+
+  await click(screen.getByLabelText("Open GET Api Link"));
+  expect(open.mock.calls.at(-1)[0]).toBe(url);
+
+  await click(screen.getByLabelText("Copy"));
+  await click(screen.getByText("Copy Link"));
+  expect(writeText).toHaveBeenCalledWith(url);
+});

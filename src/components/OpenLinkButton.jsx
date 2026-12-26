@@ -3,6 +3,7 @@ import Tooltip from "@mui/material/Tooltip";
 import React from "react";
 import LinkIcon from "@mui/icons-material/Link";
 import { useConnectedAddress } from "./lastConnectedAddresses";
+import { toGetUrl } from "./apiUrl";
 
 export function OpenLinkButton({ path, wbvalue, onClick, ...props }) {
   const [hovering, setHovering] = React.useState(false);
@@ -10,10 +11,7 @@ export function OpenLinkButton({ path, wbvalue, onClick, ...props }) {
   let server = useConnectedAddress();
 
   const handleClick = () => {
-    const url = server
-      .replace("ws", "http")
-      .replace("/ws", `/api/v1/get/${path}`);
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(toGetUrl(server, path), "_blank", "noopener,noreferrer");
   };
 
   return (

@@ -11,6 +11,7 @@ import LightModeIcon from "@mui/icons-material/LightMode";
 import Switch from "@mui/material/Switch";
 import { useDarkMode } from "./Theme";
 import { errorMessage } from "./errorMessage";
+import { toApiUrl } from "./apiUrl";
 import Button from "@mui/material/Button";
 import DownloadIcon from "@mui/icons-material/Download";
 import UploadIcon from "@mui/icons-material/Upload";
@@ -21,11 +22,6 @@ import MemoryIcon from "@mui/icons-material/Memory";
 import { Typography } from "@mui/material";
 
 const DrawerContext = React.createContext();
-
-// ws://host:port/ws => http://host:port/api/v1, wss://… => https://…
-function toApiUrl(address) {
-  return address.replace(/^ws/, "http").replace(/\/ws$/, "/api/v1");
-}
 
 export function useDrawer() {
   return React.useContext(DrawerContext);
