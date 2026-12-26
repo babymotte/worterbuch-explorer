@@ -2,7 +2,7 @@ import { FormControl, InputLabel, MenuItem, Select } from "@mui/material";
 import React from "react";
 import { toUrl, useServers } from "./ServerManagement";
 
-export default function ServerSelection({ switchToServer, urlInvalid }) {
+export default function ServerSelection() {
   const { selectedServer, knownServers, selectServer } = useServers();
 
   const items = knownServers.map((s, i) => {

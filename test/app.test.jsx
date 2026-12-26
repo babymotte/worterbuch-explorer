@@ -568,3 +568,16 @@ test("the tab title has no suffix without a server", async () => {
   await startApp([]);
   expect(document.title).toBe("Wörterbuch Explorer");
 });
+
+test("reconnecting tries the last connected endpoint first", async () => {
+  await startApp([{ scheme: "ws", endpoints: ["a:80", "b:80"] }]);
+  expect(attempts[0].url).toBe("ws://a:80/ws");
+  // a is not reachable, so worterbuch-js falls back to b
+  const client = mockClient("ws://b:80/ws");
+  await act(async () => attempts[0].resolve(client));
+  await settle();
+
+  await act(async () => client.onclose());
+  await waitFor(() => expect(attempts).toHaveLength(2), { timeout: 5000 });
+  expect(attempts[1].url).toBe("ws://b:80/ws");
+}, 10000);

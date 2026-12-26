@@ -10,7 +10,6 @@ import {
   AccordionSummary,
   Alert,
   Box,
-  Divider,
   Snackbar,
   Stack,
   Typography,
@@ -390,8 +389,6 @@ export default function App() {
     json,
     setJson,
   };
-
-  const [treeExpanded, setTreeExpanded] = React.useState(true);
 
   return (
     <Theme>

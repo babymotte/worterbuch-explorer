@@ -13,7 +13,6 @@ import KeyIcon from "@mui/icons-material/Key";
 import FileCopyIcon from "@mui/icons-material/FileCopy";
 import DataObjectIcon from "@mui/icons-material/DataObject";
 import LinkIcon from "@mui/icons-material/Link";
-import { useServers } from "./ServerManagement";
 import { useConnectedAddress } from "./lastConnectedAddresses";
 import { toGetUrl } from "./apiUrl";
 

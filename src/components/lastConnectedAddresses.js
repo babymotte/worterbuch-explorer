@@ -72,5 +72,5 @@ export function useSortAddresses(addresses, server) {
     );
 
     return addresses;
-  }, [addresses, hash]);
+  }, [addresses, lastConnected]);
 }
