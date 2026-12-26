@@ -26,10 +26,14 @@ export default function SubscriptionBar({ pget }) {
 
   const { subscribe, unsubscribe } = useSubscription();
   const [subscribed, setSubscribed] = React.useState(false);
+  // Set when the server rejects a subscription, so that auto subscribe does not
+  // retry it in an endless loop.
+  const [rejected, setRejected] = React.useState(false);
 
   React.useEffect(() => {
     if (!connected) {
       setSubscribed(false);
+      setRejected(false);
     }
   }, [connected]);
 
@@ -58,7 +62,8 @@ export default function SubscriptionBar({ pget }) {
   const subscribeKey = React.useCallback(
     (key) => {
       const [sanitizedKey, urlSegment] = setSubscription(key);
-      subscribe(sanitizedKey, setSubscribed);
+      setRejected(false);
+      subscribe(sanitizedKey, setSubscribed, () => setRejected(true));
       const path = "/" + urlSegment;
       navigate(path);
       searchParams.set("autoSubscribe", autoSubscribe ? "1" : "0");
@@ -88,10 +93,17 @@ export default function SubscriptionBar({ pget }) {
   };
 
   React.useEffect(() => {
-    if (!subscribed && autoSubscribe && connected) {
+    if (!subscribed && !rejected && autoSubscribe && connected) {
       subscribeKey(subscription);
     }
-  }, [subscribeKey, subscribed, autoSubscribe, subscription, connected]);
+  }, [
+    subscribeKey,
+    subscribed,
+    rejected,
+    autoSubscribe,
+    subscription,
+    connected,
+  ]);
 
   return (
     <Grid container columnGap={2}>

@@ -9,4 +9,8 @@ export default defineConfig({
     // necessary for segment analytics lib to work
     global: {},
   },
+  test: {
+    environment: "jsdom",
+    setupFiles: "./test/setup.js",
+  },
 });

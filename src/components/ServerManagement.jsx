@@ -136,8 +136,12 @@ export default function ServerManagement({ children }) {
       const newServers = [...knownServers];
       newServers.splice(server, 1);
       setKnownServers(newServers);
+      // keep the index pointing at the same server, or at an existing one
+      if (server < selectedServer || selectedServer >= newServers.length) {
+        setSelectedServer(selectedServer - 1);
+      }
     },
-    [knownServers, navigate, selectedServer, setKnownServers]
+    [knownServers, navigate, selectedServer, setKnownServers, setSelectedServer]
   );
 
   const updateServer = React.useCallback(

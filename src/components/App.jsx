@@ -23,6 +23,7 @@ import Subscription from "./Subscription";
 import Worterbuch from "./Worterbuch";
 import { connect } from "worterbuch-js";
 import SettingsDrawer from "./SettingsDrawer";
+import { errorMessage } from "./errorMessage";
 import LockPanel from "./LockPanel";
 import {
   storeConnectedAddress,
@@ -88,6 +89,11 @@ export default function App() {
   const server = knownServers[selectedServer];
   const [url, authtoken] = useToUrls(server);
   const sortedUrls = useSortAddresses(url, server);
+  // Identifies what we are connected to. The index of the selected server is not
+  // sufficient, since it can refer to a different server after an edit or removal.
+  const serverKey = server
+    ? JSON.stringify([server.scheme, server.endpoints, server.authToken])
+    : null;
 
   const [snackbarOpen, setSnackbarOpen] = React.useState(false);
   const [snackbarSeverity, setSnackbarSeverity] = React.useState("error");
@@ -160,11 +166,11 @@ export default function App() {
     [clearData, wb],
   );
   const subscribe = React.useCallback(
-    (requestPattern, subscribed) => {
+    (requestPattern, subscribed, onFailed) => {
       unsubscribe(subscribed);
       clearData();
       if (wb) {
-        subscriptionTidRef.current = wb.pSubscribe(
+        const subscription = wb.pSubscribe(
           requestPattern,
           ({ keyValuePairs, deleted }) => {
             if (stateRef.current === STATES.CONNECTED) {
@@ -179,13 +185,24 @@ export default function App() {
           },
           true,
           false,
-          (err) => {
-            showSnackbar("error", err.metadata);
+        );
+        const { transactionId } = subscription;
+        subscriptionTidRef.current = transactionId;
+        subscription.catch((err) => {
+          showSnackbar(
+            "error",
+            `Could not subscribe to "${requestPattern}": ${errorMessage(err)}`,
+          );
+          if (subscriptionTidRef.current === transactionId) {
+            subscriptionTidRef.current = null;
+            if (onFailed) {
+              onFailed();
+            }
             if (subscribed) {
               subscribed(false);
             }
-          },
-        ).transactionId;
+          }
+        });
         if (subscribed) {
           subscribed(true);
         }
@@ -200,7 +217,7 @@ export default function App() {
 
   React.useEffect(() => {
     transitionState(STATES.SWITCHING_SERVER);
-  }, [selectedServer, transitionState]);
+  }, [serverKey, transitionState]);
 
   React.useEffect(() => {
     if (state === STATES.SWITCHING_SERVER) {
@@ -242,36 +259,6 @@ export default function App() {
       });
     }
 
-    if (state === STATES.CONNECTING) {
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-
-      connect(sortedUrls, authtoken)
-        .then((wb) => {
-          storeConnectedAddress(wb.serverAddress, server);
-          transitionState(STATES.CONNECTED, {
-            status: "ok",
-            message: "Connected to server",
-          });
-          wb.onclose = () => {
-            clearData();
-            wbRef.current = null;
-            setWb(null);
-          };
-          wbRef.current = wb;
-          setWb(wb);
-        })
-        .catch((err) => {
-          console.error(err);
-          transitionState(STATES.ERROR, {
-            status: "error",
-            message: "Could not connect",
-          });
-        });
-    }
-
     if (state === STATES.DISCONNECTED || state === STATES.ERROR) {
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
@@ -296,43 +283,99 @@ export default function App() {
         transitionState(STATES.SWITCHING_SERVER);
       }, 2000);
     }
-  }, [
-    authtoken,
-    clearData,
-    knownServers.length,
-    selectedServer,
-    server,
-    state,
-    transitionState,
-    url,
-    sortedUrls,
-  ]);
+  }, [knownServers.length, selectedServer, state, transitionState, url]);
+
+  React.useEffect(() => {
+    // The ref is ahead of the state if the server was switched in this very
+    // render, in which case this attempt would be obsolete from the start.
+    if (
+      state !== STATES.CONNECTING ||
+      stateRef.current !== STATES.CONNECTING
+    ) {
+      return;
+    }
+
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+
+    let cancelled = false;
+
+    connect(sortedUrls, authtoken)
+      .then((wb) => {
+        if (cancelled) {
+          wb.close();
+          return;
+        }
+        storeConnectedAddress(wb.serverAddress, server);
+        transitionState(STATES.CONNECTED, {
+          status: "ok",
+          message: "Connected to server",
+        });
+        wb.onclose = () => {
+          clearData();
+          wbRef.current = null;
+          setWb(null);
+        };
+        wbRef.current = wb;
+        setWb(wb);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (cancelled) {
+          return;
+        }
+        transitionState(STATES.ERROR, {
+          status: "error",
+          message: "Could not connect",
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authtoken, clearData, server, sortedUrls, state, transitionState]);
 
   const set = React.useCallback(
     (key, value) => {
       if (wb) {
-        wb.set(key, value);
+        wb.set(key, value).catch((err) =>
+          showSnackbar("error", `Could not set "${key}": ${errorMessage(err)}`),
+        );
       }
     },
-    [wb],
+    [showSnackbar, wb],
   );
 
   const pget = React.useCallback(
     (pattern, callback) => {
       if (wb) {
-        wb.pGet(pattern).then(callback);
+        wb.pGet(pattern)
+          .then(callback)
+          .catch((err) =>
+            showSnackbar(
+              "error",
+              `Could not get "${pattern}": ${errorMessage(err)}`,
+            ),
+          );
       }
     },
-    [wb],
+    [showSnackbar, wb],
   );
 
   const pdelete = React.useCallback(
     (requestPattern) => {
       if (wb) {
-        wb.pDelete(requestPattern, true);
+        wb.pDelete(requestPattern, true).catch((err) =>
+          showSnackbar(
+            "error",
+            `Could not delete "${requestPattern}": ${errorMessage(err)}`,
+          ),
+        );
       }
     },
-    [wb],
+    [showSnackbar, wb],
   );
 
   const [editKey, setEditKey] = React.useState("");
@@ -355,6 +398,7 @@ export default function App() {
       <SettingsDrawer
         wbAddress={{ address: wb?.serverAddress, authtoken }}
         clientID={wb?.clientId()}
+        showSnackbar={showSnackbar}
       >
         <Worterbuch wb={wb}>
           <Subscription subscribe={subscribe} unsubscribe={unsubscribe}>

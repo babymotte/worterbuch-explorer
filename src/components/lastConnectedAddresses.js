@@ -22,9 +22,7 @@ export function useConnectedAddress() {
 }
 
 function useConnectedAddressForServer(server) {
-
-
-  if (!localStorage) {
+  if (!server || !localStorage) {
     return;
   }
 

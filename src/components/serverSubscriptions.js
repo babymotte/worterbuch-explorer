@@ -13,7 +13,10 @@ export function useSubscriptionsForServer(selectedServer, knownServers) {
     subscriptionsKey,
     {}
   );
-  const subscription = urlDeEscapeSubscriptionKey(subscriptions[url]) || "#";
+  const storedSubscription = subscriptions[url];
+  const subscription = storedSubscription
+    ? urlDeEscapeSubscriptionKey(storedSubscription)
+    : "#";
   const setSubscription = React.useCallback(
     (key) => {
       const sanitizedKey = sanitizeSubscriptionKey(key);

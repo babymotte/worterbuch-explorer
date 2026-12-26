@@ -1,0 +1,265 @@
+import React from "react";
+import { beforeEach, expect, test, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import axios from "axios";
+import App from "../src/components/App";
+import ServerManagement, {
+  useServers,
+} from "../src/components/ServerManagement";
+
+const { attempts } = vi.hoisted(() => ({ attempts: [] }));
+
+vi.mock("worterbuch-js", () => ({
+  connect: (urls, authToken) =>
+    new Promise((resolve, reject) => {
+      attempts.push({ url: urls[0], authToken, resolve, reject });
+    }),
+}));
+
+const A = { scheme: "ws", endpoints: ["a:80"] };
+const B = { scheme: "ws", endpoints: ["b:80"] };
+const C = { scheme: "ws", endpoints: ["c:80"] };
+
+let servers;
+
+function ServersProbe() {
+  servers = useServers();
+  return null;
+}
+
+// Mirrors the parts of the worterbuch-js 2.0.0 client used by the app.
+function mockClient(serverAddress) {
+  const client = {
+    serverAddress,
+    subscriptions: [],
+    clientId: () => "client-id",
+    setClientName: vi.fn(),
+    pLs: () => Promise.resolve([]),
+    set: vi.fn(() => Promise.resolve()),
+    pGet: vi.fn(() => Promise.resolve([])),
+    pDelete: vi.fn(() => Promise.resolve([])),
+    unsubscribe: vi.fn(),
+    pSubscribe: vi.fn((pattern, onEvent) => {
+      let reject;
+      const promise = new Promise((_, rej) => (reject = rej));
+      client.subscriptions.push({ pattern, onEvent, reject });
+      return Object.assign(promise, {
+        transactionId: client.subscriptions.length,
+      });
+    }),
+    close: vi.fn(() => setTimeout(() => client.onclose?.(), 0)),
+  };
+  return client;
+}
+
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+async function startApp(knownServers, selected = 0) {
+  localStorage.setItem(
+    "worterbuch.explorer.knownServers",
+    JSON.stringify(knownServers),
+  );
+  localStorage.setItem("worterbuch.explorer.server", String(selected));
+  const router = createBrowserRouter([
+    {
+      path: "*",
+      element: (
+        <ServerManagement>
+          <ServersProbe />
+          <App />
+        </ServerManagement>
+      ),
+    },
+  ]);
+  render(<RouterProvider router={router} />);
+  await settle();
+}
+
+async function accept(attempt) {
+  const client = mockClient(attempt.url);
+  await act(async () => attempt.resolve(client));
+  await settle();
+  return client;
+}
+
+async function click(element) {
+  await act(async () => fireEvent.click(element));
+  await settle();
+}
+
+async function setValue(key) {
+  fireEvent.change(screen.getByLabelText("Key"), { target: { value: key } });
+  await click(screen.getByText("Set"));
+}
+
+beforeEach(() => {
+  attempts.length = 0;
+  window.history.replaceState(null, "", "/");
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+test("switching servers while connecting discards the obsolete connection", async () => {
+  await startApp([A, B]);
+  await act(async () => servers.selectServer(1));
+  await settle();
+  expect(attempts.map((a) => a.url)).toEqual(["ws://a:80/ws", "ws://b:80/ws"]);
+
+  const clientA = await accept(attempts[0]);
+  expect(clientA.close).toHaveBeenCalled();
+  expect(servers.connectionStatus.status).not.toBe("ok");
+
+  const clientB = await accept(attempts[1]);
+  expect(servers.connectionStatus.status).toBe("ok");
+  await setValue("key");
+  expect(clientA.set).not.toHaveBeenCalled();
+  expect(clientB.set).toHaveBeenCalledTimes(1);
+});
+
+test("a failing obsolete connection attempt does not affect the current one", async () => {
+  await startApp([A, B]);
+  await act(async () => servers.selectServer(1));
+  await settle();
+  await accept(attempts[1]);
+
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await act(async () => attempts[0].reject(new Error("timeout")));
+  await settle();
+  expect(servers.connectionStatus.status).toBe("ok");
+});
+
+test("removing the selected server connects to the one selected instead", async () => {
+  await startApp([A, B]);
+  const clientA = await accept(attempts[0]);
+
+  await act(async () => servers.removeServer(0));
+  await settle();
+  expect(clientA.close).toHaveBeenCalled();
+  expect(servers.knownServers).toEqual([B]);
+  expect(attempts.map((a) => a.url)).toEqual(["ws://a:80/ws", "ws://b:80/ws"]);
+});
+
+test("removing another server keeps the connection", async () => {
+  await startApp([A, B, C], 1);
+  const clientB = await accept(attempts[0]);
+
+  await act(async () => servers.removeServer(0));
+  await settle();
+  expect(servers.knownServers[servers.selectedServer]).toEqual(B);
+  expect(clientB.close).not.toHaveBeenCalled();
+  expect(attempts).toHaveLength(1);
+});
+
+test("changing the auth token reconnects with the new token", async () => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+
+  await act(async () => servers.updateServer(0, { ...A, authToken: "new" }));
+  await settle();
+  expect(client.close).toHaveBeenCalled();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1].authToken).toBe("new");
+});
+
+test("removing the only server while the tree has entries does not crash", async () => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  await click(screen.getByText("Subscribe"));
+  await act(async () =>
+    client.subscriptions[0].onEvent({
+      keyValuePairs: [{ key: "some-key", value: 1 }],
+    }),
+  );
+  expect(screen.getByText(/some-key/)).toBeTruthy();
+
+  await act(async () => servers.removeServer(0));
+  await settle();
+  expect(screen.queryByText(/Unexpected Application Error/)).toBeNull();
+  expect(screen.queryByText(/some-key/)).toBeNull();
+  expect(servers.connectionStatus.message).toBe("No server selected");
+});
+
+test("the subscription defaults to #", async () => {
+  await startApp([A]);
+  expect(screen.getByLabelText("Subscription").value).toBe("#");
+});
+
+test("a rejected subscription is reported and not retried by auto subscribe", async () => {
+  localStorage.setItem(
+    "worterbuch.explorer.autoSubscribes",
+    JSON.stringify({ "ws://a:80/ws": true }),
+  );
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  expect(client.subscriptions).toHaveLength(1);
+
+  await act(async () =>
+    client.subscriptions[0].reject(new Error("not allowed")),
+  );
+  await settle();
+  expect(screen.getByText(/Could not subscribe.*not allowed/)).toBeTruthy();
+  expect(screen.getByText("Subscribe")).toBeTruthy();
+  expect(client.subscriptions).toHaveLength(1);
+
+  await click(screen.getByText("Subscribe"));
+  expect(client.subscriptions).toHaveLength(2);
+});
+
+test("a rejected set is reported", async () => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  client.set.mockImplementation(() =>
+    Promise.reject(new Error("key is locked")),
+  );
+  await setValue("key");
+  expect(screen.getByText(/Could not set.*key is locked/)).toBeTruthy();
+});
+
+test("a rejected get is reported", async () => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  client.pGet.mockImplementation(() =>
+    Promise.reject(new Error("not allowed")),
+  );
+  await click(screen.getByLabelText("Save matching values as JSON"));
+  expect(screen.getByText(/Could not get.*not allowed/)).toBeTruthy();
+});
+
+test("a rejected delete is reported", async () => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  client.pDelete.mockImplementation(() =>
+    Promise.reject(new Error("not allowed")),
+  );
+  await click(screen.getByText("Subscribe"));
+  await act(async () =>
+    client.subscriptions[0].onEvent({
+      keyValuePairs: [{ key: "some-key", value: 1 }],
+    }),
+  );
+  await click(screen.getByLabelText("Delete"));
+  await click(screen.getByText("Delete"));
+  expect(screen.getByText(/Could not delete.*not allowed/)).toBeTruthy();
+});
+
+test("a failed import is reported", async () => {
+  vi.spyOn(axios, "post").mockRejectedValue(new Error("Network Error"));
+  await startApp([A]);
+  await accept(attempts[0]);
+  await click(screen.getByLabelText("Settings"));
+
+  const file = new File(["{}"], "dump.json.gz");
+  file.arrayBuffer = () => Promise.resolve(new ArrayBuffer(2));
+  const input = document.querySelector('input[accept=".json.gz"]');
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() =>
+    expect(screen.getByText("Import failed: Network Error")).toBeTruthy(),
+  );
+});

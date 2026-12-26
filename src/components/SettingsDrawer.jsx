@@ -10,6 +10,7 @@ import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import Switch from "@mui/material/Switch";
 import { useDarkMode } from "./Theme";
+import { errorMessage } from "./errorMessage";
 import Button from "@mui/material/Button";
 import DownloadIcon from "@mui/icons-material/Download";
 import UploadIcon from "@mui/icons-material/Upload";
@@ -25,7 +26,12 @@ export function useDrawer() {
   return React.useContext(DrawerContext);
 }
 
-export default function SettingsDrawer({ children, wbAddress, clientID }) {
+export default function SettingsDrawer({
+  children,
+  wbAddress,
+  clientID,
+  showSnackbar,
+}) {
   const [open, setOpen] = React.useState(false);
 
   const closeDrawer = (e, reason) => {
@@ -84,6 +90,7 @@ export default function SettingsDrawer({ children, wbAddress, clientID }) {
             port={port}
             authtoken={authtoken}
             closeDrawer={() => setOpen(false)}
+            showSnackbar={showSnackbar}
           />
         ) : null}
       </List>
@@ -112,14 +119,13 @@ const VisuallyHiddenInput = styled("input")({
   width: 1,
 });
 
-function ImpExpDump({ host, port, authtoken, closeDrawer }) {
-  const [status, setStatus] = React.useState();
-  const [error, setError] = React.useState();
-
+function ImpExpDump({ host, port, authtoken, closeDrawer, showSnackbar }) {
   const upload = (event) => {
     handleFileUpload(event.target.files, host, port, authtoken)
-      .then(setStatus)
-      .catch(setError);
+      .then(() => showSnackbar("success", "Import complete"))
+      .catch((err) =>
+        showSnackbar("error", `Import failed: ${errorMessage(err)}`),
+      );
     closeDrawer();
   };
 
@@ -264,14 +270,13 @@ function JwtCookieButton({ host, port, authtoken }) {
 
 async function handleFileUpload(files, host, port, authtoken) {
   const file = files[0];
+  if (!file) {
+    throw new Error("No file selected");
+  }
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
 
   return new Promise((res, rej) => {
-    if (!file) {
-      rej(new Error("No file selected"));
-    }
-
     axios
       .post(`http://${host}:${port}/api/v1/import`, bytes, {
         headers: { Authorization: `Bearer ${authtoken}` },
