@@ -554,3 +554,16 @@ test("subscribing from a malformed path corrects the URL", async () => {
   expect(window.location.pathname).toBe("/100%25");
   expect(screen.getByLabelText("Subscription").value).toBe("100%");
 });
+
+test("the tab title shows the endpoints of the selected server", async () => {
+  await startApp([A, { scheme: "ws", endpoints: ["b:80", "c:80"] }]);
+  expect(document.title).toBe("Wörterbuch Explorer - a:80");
+  await act(async () => servers.selectServer(1));
+  await settle();
+  expect(document.title).toBe("Wörterbuch Explorer - b:80, c:80");
+});
+
+test("the tab title has no suffix without a server", async () => {
+  await startApp([]);
+  expect(document.title).toBe("Wörterbuch Explorer");
+});

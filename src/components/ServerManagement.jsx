@@ -224,7 +224,7 @@ export default function ServerManagement({ children }) {
   React.useEffect(() => {
     const server = knownServers[selectedServer];
     document.title = server
-      ? `Wörterbuch Explorer - ${server.host}`
+      ? `Wörterbuch Explorer - ${server.endpoints.join(", ")}`
       : "Wörterbuch Explorer";
   }, [knownServers, selectedServer]);
 
