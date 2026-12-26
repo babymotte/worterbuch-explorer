@@ -11,7 +11,6 @@ export default function ServerStatusPanel({ setEditing }) {
     <Grid container columnGap={2}>
       <Grid item xs>
         <Stack direction="row" spacing={2} alignItems="center">
-          {/* <ThemeSwitch /> */}
           <Stack direction="row" spacing={1} alignItems="center">
             <ConfigButton />
             <Typography>

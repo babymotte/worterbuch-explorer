@@ -106,7 +106,6 @@ export default function ServerEditPanel({ setEditing }) {
         <Grid item container xs columnGap={2}>
           <Grid item>
             <Stack direction="row" spacing={2} alignItems="center">
-              {/* <ThemeSwitch /> */}
 
               <Stack direction="row" spacing={1} alignItems="center">
                 <ConfigButton />
