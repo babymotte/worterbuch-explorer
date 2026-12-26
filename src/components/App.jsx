@@ -525,7 +525,7 @@ function remove(data, headSegment, segmentsTail) {
       return;
     }
     remove(child.children, segmentsTail.shift(), segmentsTail);
-    if (!child.value && !child.children?.size) {
+    if (child.value === undefined && !child.children?.size) {
       data.delete(headSegment);
     }
 

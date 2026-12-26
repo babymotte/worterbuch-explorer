@@ -22,6 +22,10 @@ import { useSubscription } from "./Subscription";
 
 let nextId = 0;
 
+function isActive(lock) {
+  return lock.locking || lock.waiting || lock.locked;
+}
+
 export default function LockPanel() {
   const wb = useWb();
   const [locks, setLocks] = React.useState([]);
@@ -39,7 +43,7 @@ export default function LockPanel() {
   React.useEffect(() => {
     setLocks((locks) =>
       locks.map((lock) =>
-        lock.locking || lock.waiting || lock.locked
+        isActive(lock)
           ? { ...lock, locking: false, waiting: false, locked: false }
           : lock,
       ),
@@ -55,34 +59,37 @@ export default function LockPanel() {
 
   const removeLock = React.useCallback(
     (id) => {
-      setLocks((locks) => {
-        const lock = locks.find((lock) => lock.id === id);
-        if (wb) {
-          wb.releaseLock(lock.key).catch((err) =>
-            console.error("Error releasing lock:", err),
-          );
-        }
-        return locks.filter((lock) => lock.id !== id);
-      });
+      const lock = locks.find((lock) => lock.id === id);
+      // Locks belong to the client, not to a row, so releasing the key would
+      // also take the lock away from any other row that is using it.
+      const usedByOtherRow = locks.some(
+        (other) => other.id !== id && other.key === lock.key && isActive(other),
+      );
+      if (wb && isActive(lock) && !usedByOtherRow) {
+        wb.releaseLock(lock.key).catch((err) =>
+          console.error("Error releasing lock:", err),
+        );
+      }
+      setLocks((locks) => locks.filter((lock) => lock.id !== id));
     },
-    [wb],
+    [locks, wb],
   );
 
   const releaseLock = React.useCallback(
     (id) => {
-      setLocks((locks) => {
-        const lock = locks.find((lock) => lock.id === id);
-        if (wb) {
-          wb.releaseLock(lock.key).catch((err) =>
-            console.error("Error releasing lock:", err),
-          );
-        }
-        return locks.map((lock) =>
-          lock.id === id ? { ...lock, locked: false } : lock,
+      const { key } = locks.find((lock) => lock.id === id);
+      if (wb) {
+        wb.releaseLock(key).catch((err) =>
+          console.error("Error releasing lock:", err),
         );
-      });
+      }
+      setLocks((locks) =>
+        locks.map((lock) =>
+          lock.key === key ? { ...lock, locked: false } : lock,
+        ),
+      );
     },
-    [wb],
+    [locks, wb],
   );
 
   const setLockKey = React.useCallback((id, key) => {

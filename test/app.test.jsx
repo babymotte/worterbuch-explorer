@@ -46,6 +46,9 @@ function mockClient(serverAddress) {
     pGet: vi.fn(() => Promise.resolve([])),
     pDelete: vi.fn(() => Promise.resolve([])),
     unsubscribe: vi.fn(),
+    lock: vi.fn(() => Promise.resolve()),
+    acquireLock: vi.fn(() => new Promise(() => {})),
+    releaseLock: vi.fn(() => Promise.resolve()),
     pSubscribe: vi.fn((pattern, onEvent) => {
       let reject;
       const promise = new Promise((_, rej) => (reject = rej));
@@ -62,7 +65,7 @@ function mockClient(serverAddress) {
 const settle = () =>
   act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-async function startApp(knownServers, selected = 0) {
+async function startApp(knownServers, selected = 0, Wrapper = React.Fragment) {
   localStorage.setItem(
     "worterbuch.explorer.knownServers",
     JSON.stringify(knownServers),
@@ -79,7 +82,11 @@ async function startApp(knownServers, selected = 0) {
       ),
     },
   ]);
-  render(<RouterProvider router={router} />);
+  render(
+    <Wrapper>
+      <RouterProvider router={router} />
+    </Wrapper>,
+  );
   await settle();
 }
 
@@ -321,4 +328,89 @@ test.each([
   await click(screen.getByLabelText("Copy"));
   await click(screen.getByText("Copy Link"));
   expect(writeText).toHaveBeenCalledWith(url);
+});
+
+test.each([[0], [false], [""], [null]])(
+  "a key with value %j stays in the tree when its last child is deleted",
+  async (value) => {
+    await startApp([A]);
+    const client = await accept(attempts[0]);
+    await click(screen.getByText("Subscribe"));
+    const { onEvent } = client.subscriptions[0];
+    await act(async () =>
+      onEvent({
+        keyValuePairs: [
+          { key: "parent", value },
+          { key: "parent/child", value: 1 },
+          { key: "no-value/child", value: 1 },
+        ],
+      }),
+    );
+    await act(async () =>
+      onEvent({
+        deleted: [
+          { key: "parent/child", value: 1 },
+          { key: "no-value/child", value: 1 },
+        ],
+      }),
+    );
+    expect(screen.getByText(/^parent =/)).toBeTruthy();
+    expect(screen.queryByText(/no-value/)).toBeNull();
+  },
+);
+
+// Starts the app with one lock row per key.
+async function startWithLockRows(keys, Wrapper) {
+  await startApp([A], 0, Wrapper);
+  const client = await accept(attempts.at(-1));
+  for (const key of keys) {
+    await click(screen.getByLabelText("Add lock"));
+    const input = screen
+      .getAllByLabelText("Key", { selector: "[role=combobox]" })
+      .at(-1);
+    fireEvent.change(input, { target: { value: key } });
+  }
+  await settle();
+  return client;
+}
+
+const removeRow = (index) =>
+  click(screen.getAllByLabelText("Remove", { selector: "button" })[index]);
+
+test("removing an unlocked row does not release another row's lock", async () => {
+  const client = await startWithLockRows(["key", "key"]);
+  await click(screen.getAllByText("Lock Now")[0]);
+  await removeRow(1);
+  expect(client.releaseLock).not.toHaveBeenCalled();
+  expect(screen.getByText("Locked")).toBeTruthy();
+});
+
+test("removing a waiting row does not release another row's lock", async () => {
+  const client = await startWithLockRows(["key", "key"]);
+  await click(screen.getAllByText("Lock Now")[0]);
+  await click(screen.getByText("Try Lock"));
+  await removeRow(1);
+  expect(client.releaseLock).not.toHaveBeenCalled();
+  expect(screen.getByText("Locked")).toBeTruthy();
+});
+
+test.each([["Lock Now"], ["Try Lock"]])(
+  "removing a row after %s releases its lock exactly once",
+  async (button) => {
+    const client = await startWithLockRows(["key"], React.StrictMode);
+    await click(screen.getByText(button));
+    await removeRow(0);
+    expect(client.releaseLock.mock.calls).toEqual([["key"]]);
+  },
+);
+
+test("releasing a lock resets all rows holding it", async () => {
+  const client = await startWithLockRows(["key", "key", "other"]);
+  for (let i = 0; i < 3; i++) {
+    await click(screen.getAllByText("Lock Now")[0]);
+  }
+  expect(screen.getAllByText("Locked")).toHaveLength(3);
+  await click(screen.getAllByText("Release Lock")[0]);
+  expect(client.releaseLock.mock.calls).toEqual([["key"]]);
+  expect(screen.getAllByText("Locked")).toHaveLength(1);
 });
