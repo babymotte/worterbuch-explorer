@@ -7,7 +7,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
+import AppRouterProvider from "../src/components/AppRouterProvider";
 import axios from "axios";
 import App from "../src/components/App";
 import ServerManagement, {
@@ -84,7 +85,7 @@ async function startApp(knownServers, selected = 0, Wrapper = React.Fragment) {
   ]);
   render(
     <Wrapper>
-      <RouterProvider router={router} />
+      <AppRouterProvider router={router} />
     </Wrapper>,
   );
   await settle();
