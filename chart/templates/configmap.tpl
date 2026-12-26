@@ -10,19 +10,14 @@ data:
       listen  [::]:80;
       server_name  localhost;
 
-      location / {
-          root   /usr/share/nginx/html;
-          index  index.html index.htm;
-      }
+      root   /usr/share/nginx/html;
+      index  index.html;
 
-      # redirect page not found to index (required by ReactJs router)
-      #
-      error_page  404              /;
+      # serve index.html for all other paths (required by React Router)
+      location / {
+          try_files $uri /index.html;
+      }
 
       # redirect server error pages to the static page /50x.html
-      #
       error_page   500 502 503 504  /50x.html;
-      location = /50x.html {
-          root   /usr/share/nginx/html;
-      }
     }

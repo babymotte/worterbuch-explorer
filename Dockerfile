@@ -1,10 +1,11 @@
-FROM node AS worterbuch-explorer-builder
+FROM node:26-alpine AS worterbuch-explorer-builder
 WORKDIR /src
 COPY package*.json ./
-RUN npm i
+RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginx:alpine
+FROM nginx:1.30-alpine
 WORKDIR /app
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=worterbuch-explorer-builder /src/dist /usr/share/nginx/html
