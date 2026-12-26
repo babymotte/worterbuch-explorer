@@ -6,10 +6,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { createBrowserRouter } from "react-router-dom";
 import AppRouterProvider from "../src/components/AppRouterProvider";
 import axios from "axios";
+import packageJson from "../package.json";
 import App from "../src/components/App";
 import ServerManagement, {
   useServers,
@@ -616,4 +618,31 @@ test("opening an internal link subscribes, switching servers does not", async ()
   await settle();
   const clientB = await accept(attempts[1]);
   expect(clientB.subscriptions).toHaveLength(0);
+});
+
+test("the about dialog shows the version and all dependency licenses", async () => {
+  // works without a server, too
+  await startApp([]);
+  await click(screen.getByLabelText("Settings"));
+  await click(screen.getByText("About"));
+
+  const dialog = await screen.findByRole("dialog", { name: /^About/ });
+  expect(within(dialog).getByText(`Version ${packageJson.version}`)).toBeTruthy();
+
+  const react = await within(dialog).findByText(/^react \d/);
+  for (const name of Object.keys(packageJson.dependencies)) {
+    expect(
+      within(dialog).getAllByText((text) => text.startsWith(`${name} `)).length,
+    ).toBeGreaterThan(0);
+  }
+  expect(within(dialog).queryByText(/^vitest /)).toBeNull();
+
+  expect(within(dialog).queryByText(/Permission is hereby granted/)).toBeNull();
+  await click(react);
+  expect(
+    within(dialog).getByText(/Permission is hereby granted/),
+  ).toBeTruthy();
+
+  await click(within(dialog).getByText("Close"));
+  await waitFor(() => expect(screen.queryByText(/^Version /)).toBeNull());
 });

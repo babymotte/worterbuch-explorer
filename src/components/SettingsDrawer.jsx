@@ -3,12 +3,14 @@ import Box from "@mui/material/Box";
 import Drawer from "@mui/material/Drawer";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
+import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import Switch from "@mui/material/Switch";
 import { useDarkMode } from "./Theme";
+import AboutDialog from "./AboutDialog";
 import { errorMessage } from "./errorMessage";
 import { toApiUrl } from "./apiUrl";
 import Button from "@mui/material/Button";
@@ -16,6 +18,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import UploadIcon from "@mui/icons-material/Upload";
 import { styled } from "@mui/material/styles";
 import axios from "axios";
+import InfoIcon from "@mui/icons-material/Info";
 import CookieIcon from "@mui/icons-material/Cookie";
 import MemoryIcon from "@mui/icons-material/Memory";
 import { Typography } from "@mui/material";
@@ -33,6 +36,7 @@ export default function SettingsDrawer({
   showSnackbar,
 }) {
   const [open, setOpen] = React.useState(false);
+  const [aboutOpen, setAboutOpen] = React.useState(false);
 
   const closeDrawer = (e, reason) => {
     if (reason === "backdropClick" || reason === "escapeKeyDown") {
@@ -73,6 +77,19 @@ export default function SettingsDrawer({
             showSnackbar={showSnackbar}
           />
         ) : null}
+        <ListItem disablePadding>
+          <ListItemButton
+            onClick={() => {
+              setOpen(false);
+              setAboutOpen(true);
+            }}
+          >
+            <ListItemIcon>
+              <InfoIcon />
+            </ListItemIcon>
+            <ListItemText>About</ListItemText>
+          </ListItemButton>
+        </ListItem>
       </List>
     </Box>
   );
@@ -83,6 +100,7 @@ export default function SettingsDrawer({
       <Drawer open={open} onClose={closeDrawer}>
         {DrawerList}
       </Drawer>
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </DrawerContext.Provider>
   );
 }
