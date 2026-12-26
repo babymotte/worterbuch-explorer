@@ -581,3 +581,39 @@ test("reconnecting tries the last connected endpoint first", async () => {
   await waitFor(() => expect(attempts).toHaveLength(2), { timeout: 5000 });
   expect(attempts[1].url).toBe("ws://b:80/ws");
 }, 10000);
+
+test.each([
+  ["@some/key", "/some/key/"],
+  ["@@some/key", "/some/key/"],
+  ["@some/key/", "/some/key/"],
+  ["@50% off", "/50%25%20off/"],
+  ["@a/?/b", "/a/%3F/b/"],
+  ["@a/#", "/a/%23"],
+  ["@$SYS/locks", "/%24SYS/locks/"],
+  ["@./child", "/100%25/source/./child/"],
+  ["@../other", "/100%25/source/../other/"],
+  ["@/example.com", "/example.com/"],
+])("the internal link %s points to %s", async (value, path) => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  await click(screen.getByText("Subscribe"));
+  await act(async () =>
+    client.subscriptions[0].onEvent({
+      keyValuePairs: [{ key: "100%/source", value }],
+    }),
+  );
+  const link = screen.getByText(JSON.stringify(value)).closest("a");
+  expect(link.getAttribute("href")).toBe(`${path}?autoSubscribe=1`);
+});
+
+test("opening an internal link subscribes, switching servers does not", async () => {
+  window.history.replaceState(null, "", "/50%25%20off/?autoSubscribe=1");
+  await startApp([A, B]);
+  const clientA = await accept(attempts[0]);
+  expect(clientA.subscriptions.map((s) => s.pattern)).toEqual(["50% off/#"]);
+
+  await act(async () => servers.selectServer(1));
+  await settle();
+  const clientB = await accept(attempts[1]);
+  expect(clientB.subscriptions).toHaveLength(0);
+});

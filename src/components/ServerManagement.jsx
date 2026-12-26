@@ -214,6 +214,8 @@ export default function ServerManagement({ children }) {
     (i) => {
       const server = knownServers[i];
       updateSearchParams(server, searchParams);
+      // use the setting stored for the new server
+      searchParams.delete("autoSubscribe");
       navigate("/");
       setSearchParams(searchParams);
       setSelectedServer(i);
@@ -259,7 +261,6 @@ function updateSearchParams(server, searchParams) {
     searchParams.set("scheme", server.scheme);
     searchParams.set("endpoints", server.endpoints.join(","));
     searchParams.delete("authToken");
-    searchParams.delete("autoSubscribe");
   } else {
     searchParams.delete("scheme");
     searchParams.delete("endpoints");

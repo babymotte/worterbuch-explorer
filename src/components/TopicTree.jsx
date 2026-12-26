@@ -7,6 +7,7 @@ import CopyButton from "./CopyButton";
 import EditButton from "./EditButton";
 import { useWb } from "./Worterbuch";
 import { OpenLinkButton } from "./OpenLinkButton";
+import { urlEscapeSubscriptionKey } from "./serverSubscriptions";
 
 const LINK_REGEX = /https?:\/\/.+/;
 
@@ -213,14 +214,13 @@ function ValueRenderer({ path, value, shortValue }) {
 }
 
 function toInternalHref(key, value) {
-  let link = value.substring(1);
-
-  if (link.startsWith("@")) {
-    return toInternalHref(key, link);
-  } else {
-    if (link.startsWith("./") || link.startsWith("../")) {
-      return "/" + key + "/" + link + "/?autoSubscribe=1";
-    }
-    return "/" + link + "/?autoSubscribe=1";
-  }
+  const link = value.replace(/^@+/, "");
+  const target = /^\.\.?\//.test(link)
+    ? `${key}/${link}`
+    : // a leading slash would turn the href into a link to another host
+      link.replace(/^\/+/, "");
+  // the trailing slash makes the subscription include all child keys
+  const isComplete = /(^|\/)#?$/.test(target);
+  const path = urlEscapeSubscriptionKey(isComplete ? target : `${target}/`);
+  return `/${path}?autoSubscribe=1`;
 }
