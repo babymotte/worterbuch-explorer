@@ -19,55 +19,84 @@ import EditIcon from "@mui/icons-material/Edit";
 import { useServers } from "./ServerManagement";
 import ConfigButton from "./ConfigButton";
 
+function sameServer(a, b) {
+  return (
+    a.scheme === b.scheme &&
+    a.endpoints.join() === b.endpoints.join() &&
+    (a.authToken || null) === (b.authToken || null)
+  );
+}
+
 export default function ServerEditPanel({ setEditing }) {
   const schemes = ["ws", "wss"];
 
   const [scheme, setScheme] = React.useState("ws");
-  const [endpoints, setEndpoints] = React.useState([]);
-  const [authToken, setAuthToken] = React.useState(null);
+  const [endpointsText, setEndpointsText] = React.useState("");
+  const [authToken, setAuthToken] = React.useState("");
+  // The known server being edited, or null when adding a new one. This is the
+  // server itself, since its index changes when other servers are removed.
+  const [editedServer, setEditedServer] = React.useState(null);
 
-  const { addServer, updateServer, serverAlreadyExists } = useServers();
+  const { addServer, updateServer, serverAlreadyExists, knownServers } =
+    useServers();
 
-  const server = {
-    scheme,
-    endpoints,
-    authToken,
+  const endpoints = endpointsText
+    .split(",")
+    .map((it) => it.trim())
+    .filter((it) => it);
+  const server = { scheme, endpoints, authToken: authToken || null };
+
+  const [alreadyExists, existingIndex] = serverAlreadyExists(server);
+  const editedIndex = knownServers.indexOf(editedServer);
+  const editing = editedIndex >= 0;
+  const conflict = editing && alreadyExists && existingIndex !== editedIndex;
+  const updateIndex = editing ? editedIndex : existingIndex;
+  const error =
+    conflict || (!editing && alreadyExists) ? "Server already exists" : "";
+
+  const fillEditMask = (server) => {
+    setScheme(server.scheme);
+    setEndpointsText(server.endpoints.join(", "));
+    setAuthToken(server.authToken || "");
+    setEditedServer(server);
   };
-
-  const [alreadyExists, i] = serverAlreadyExists(server);
-  const error = alreadyExists ? "Server already exists" : "";
+  const clearEditMask = () => {
+    setScheme("ws");
+    setEndpointsText("");
+    setAuthToken("");
+    setEditedServer(null);
+  };
 
   const addNewServer = () => {
     addServer(server);
   };
   const updateExistingServer = () => {
-    updateServer(i, server);
+    if (!sameServer(server, knownServers[updateIndex])) {
+      updateServer(updateIndex, server);
+    }
+    clearEditMask();
   };
 
-  const fillEditMask = (server) => {
-    setScheme(server.scheme);
-    setEndpoints(server.endpoints);
-    setAuthToken(server.authToken);
-  };
-
-  const applyButton = alreadyExists ? (
-    <Button
-      sx={{ height: "100%" }}
-      variant="contained"
-      onClick={updateExistingServer}
-    >
-      Update
-    </Button>
-  ) : (
-    <Button
-      sx={{ height: "100%" }}
-      variant="contained"
-      onClick={addNewServer}
-      disabled={alreadyExists}
-    >
-      Add
-    </Button>
-  );
+  const applyButton =
+    editing || alreadyExists ? (
+      <Button
+        sx={{ height: "100%" }}
+        variant="contained"
+        onClick={updateExistingServer}
+        disabled={conflict || endpoints.length === 0}
+      >
+        Update
+      </Button>
+    ) : (
+      <Button
+        sx={{ height: "100%" }}
+        variant="contained"
+        onClick={addNewServer}
+        disabled={endpoints.length === 0}
+      >
+        Add
+      </Button>
+    );
 
   return (
     <Stack alignItems="flex-start">
@@ -110,7 +139,7 @@ export default function ServerEditPanel({ setEditing }) {
                     <Select
                       size="small"
                       labelId="scheme-select-label"
-                      defaultValue={scheme}
+                      value={scheme}
                       label="Scheme"
                       onChange={(e) => {
                         setScheme(e.target.value);
@@ -134,12 +163,8 @@ export default function ServerEditPanel({ setEditing }) {
                     label="Endpoints"
                     placeholder="host[:port] [,host2[:port2], …]"
                     variant="outlined"
-                    value={endpoints?.join(", ") || ""}
-                    onChange={(e) =>
-                      setEndpoints(
-                        e.target.value?.split(",").map((it) => it.trim()) || []
-                      )
-                    }
+                    value={endpointsText}
+                    onChange={(e) => setEndpointsText(e.target.value)}
                     sx={{ flexGrow: 1 }}
                   />
                 </Tooltip>
@@ -149,11 +174,20 @@ export default function ServerEditPanel({ setEditing }) {
                 label="Auth Token"
                 variant="outlined"
                 sx={{ flexGrow: 1 }}
-                value={authToken || ""}
+                value={authToken}
                 onChange={(e) => setAuthToken(e.target.value)}
                 // type="password"
               />
               {applyButton}
+              {editing && (
+                <Button
+                  sx={{ height: "100%" }}
+                  variant="outlined"
+                  onClick={clearEditMask}
+                >
+                  Cancel
+                </Button>
+              )}
             </Stack>
           </Grid>
         </Grid>

@@ -414,3 +414,121 @@ test("releasing a lock resets all rows holding it", async () => {
   expect(client.releaseLock.mock.calls).toEqual([["key"]]);
   expect(screen.getAllByText("Locked")).toHaveLength(1);
 });
+
+const schemeSelect = () =>
+  screen.getByLabelText("Scheme", { selector: "[role=combobox]" });
+const endpointsInput = () =>
+  screen.getByLabelText("Endpoints", { selector: "input" });
+const type = (input, value) => fireEvent.change(input, { target: { value } });
+
+// Opens the server edit form, for the known server at index if one is given.
+async function openEditForm(index) {
+  await click(screen.getByText("Edit"));
+  if (index !== undefined) {
+    await click(
+      screen.getAllByLabelText("Edit", { selector: "button" })[index],
+    );
+  }
+}
+
+test("edit form shows the scheme of the edited server and keeps it", async () => {
+  await startApp([A, { ...B, scheme: "wss" }]);
+  await accept(attempts[0]);
+  await openEditForm(1);
+  expect(schemeSelect().textContent).toBe("wss");
+  expect(endpointsInput().value).toBe("b:80");
+
+  type(screen.getByLabelText("Auth Token"), "token");
+  await click(screen.getByText("Update"));
+  expect(servers.knownServers).toEqual([
+    A,
+    { ...B, scheme: "wss", authToken: "token" },
+  ]);
+});
+
+test("editing the endpoints of the selected server updates it and reconnects", async () => {
+  await startApp([A, B]);
+  const client = await accept(attempts[0]);
+  await openEditForm(0);
+  type(endpointsInput(), "new:80, other:80");
+  await click(screen.getByText("Update"));
+
+  expect(servers.knownServers).toEqual([
+    { scheme: "ws", endpoints: ["new:80", "other:80"], authToken: null },
+    B,
+  ]);
+  expect(servers.selectedServer).toBe(0);
+  expect(client.close).toHaveBeenCalled();
+  expect(attempts.map((a) => a.url)).toEqual(["ws://a:80/ws", "ws://new:80/ws"]);
+});
+
+test("editing the endpoints of another server keeps the connection", async () => {
+  await startApp([A, B]);
+  const client = await accept(attempts[0]);
+  await openEditForm(1);
+  type(endpointsInput(), "new:80");
+  await click(screen.getByText("Update"));
+
+  expect(servers.knownServers.map((s) => s.endpoints)).toEqual([
+    ["a:80"],
+    ["new:80"],
+  ]);
+  expect(client.close).not.toHaveBeenCalled();
+  expect(attempts).toHaveLength(1);
+});
+
+test("the edited server is still the one updated after removing another", async () => {
+  await startApp([A, B, C], 2);
+  await accept(attempts[0]);
+  await openEditForm(1);
+  await act(async () => servers.removeServer(0));
+  type(endpointsInput(), "new:80");
+  await click(screen.getByText("Update"));
+  expect(servers.knownServers.map((s) => s.endpoints)).toEqual([
+    ["new:80"],
+    ["c:80"],
+  ]);
+});
+
+test("updating a server without changes leaves it alone", async () => {
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  await openEditForm(0);
+  await click(screen.getByText("Update"));
+  expect(servers.knownServers).toEqual([A]);
+  expect(client.close).not.toHaveBeenCalled();
+});
+
+test("servers cannot be edited into a duplicate of another", async () => {
+  await startApp([A, B]);
+  await openEditForm(0);
+  type(endpointsInput(), "b:80");
+  expect(screen.getByText("Update").disabled).toBe(true);
+});
+
+test("servers without endpoints cannot be added or saved", async () => {
+  await startApp([A]);
+  await openEditForm();
+  expect(screen.getByText("Add").disabled).toBe(true);
+  type(endpointsInput(), " , ");
+  expect(screen.getByText("Add").disabled).toBe(true);
+  type(endpointsInput(), "b:80,");
+  await click(screen.getByText("Add"));
+  expect(servers.knownServers.map((s) => s.endpoints)).toEqual([
+    ["a:80"],
+    ["b:80"],
+  ]);
+
+  await click(screen.getAllByLabelText("Edit", { selector: "button" })[0]);
+  type(endpointsInput(), "");
+  expect(screen.getByText("Update").disabled).toBe(true);
+});
+
+test("cancelling an edit returns to adding servers", async () => {
+  await startApp([A]);
+  await openEditForm(0);
+  await click(screen.getByText("Cancel"));
+  expect(endpointsInput().value).toBe("");
+  expect(screen.getByText("Add")).toBeTruthy();
+  expect(screen.queryByText("Cancel")).toBeNull();
+});
