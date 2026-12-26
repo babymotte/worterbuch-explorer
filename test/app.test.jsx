@@ -532,3 +532,25 @@ test("cancelling an edit returns to adding servers", async () => {
   expect(screen.getByText("Add")).toBeTruthy();
   expect(screen.queryByText("Cancel")).toBeNull();
 });
+
+test.each([
+  ["/100%", "100%"],
+  ["/50%%20off", "50% off"],
+  ["/%E4/key", "%E4/key"],
+  ["/a%20b/%C3%A4/%3F/%23", "a b/ä/?/#"],
+])("the path %s is shown as subscription %s", async (path, subscription) => {
+  window.history.replaceState(null, "", path);
+  await startApp([A]);
+  expect(screen.queryByText(/Unexpected Application Error/)).toBeNull();
+  expect(screen.getByLabelText("Subscription").value).toBe(subscription);
+});
+
+test("subscribing from a malformed path corrects the URL", async () => {
+  window.history.replaceState(null, "", "/100%");
+  await startApp([A]);
+  const client = await accept(attempts[0]);
+  await click(screen.getByText("Subscribe"));
+  expect(client.subscriptions.map((s) => s.pattern)).toEqual(["100%"]);
+  expect(window.location.pathname).toBe("/100%25");
+  expect(screen.getByLabelText("Subscription").value).toBe("100%");
+});

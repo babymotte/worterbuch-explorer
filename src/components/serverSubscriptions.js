@@ -66,5 +66,17 @@ export function urlEscapeSubscriptionKey(key) {
 }
 
 export function urlDeEscapeSubscriptionKey(key) {
-  return decodeURIComponent(key).replaceAll("%2F", "/");
+  return decode(key).replaceAll("%2F", "/");
+}
+
+// Like decodeURIComponent, but keeps malformed escape sequences as they are
+// instead of throwing, since the URL can be entered by the user.
+function decode(text) {
+  return text.replace(/(?:%[0-9a-f]{2})+/gi, (escaped) => {
+    try {
+      return decodeURIComponent(escaped);
+    } catch {
+      return escaped;
+    }
+  });
 }
