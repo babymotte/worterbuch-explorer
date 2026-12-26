@@ -22,6 +22,11 @@ import { Typography } from "@mui/material";
 
 const DrawerContext = React.createContext();
 
+// ws://host:port/ws => http://host:port/api/v1, wss://… => https://…
+function toApiUrl(address) {
+  return address.replace(/^ws/, "http").replace(/\/ws$/, "/api/v1");
+}
+
 export function useDrawer() {
   return React.useContext(DrawerContext);
 }
@@ -46,26 +51,7 @@ export default function SettingsDrawer({
 
   const { authtoken, address } = wbAddress;
 
-  let scheme = null;
-  let host = null;
-  let port = null;
-
-  if (address) {
-    const regex = /(.+):\/\/([^:]+)(:([0-9]+))?\/ws/gm;
-
-    for (const match of address.matchAll(regex)) {
-      scheme = match[1];
-      host = match[2];
-      port =
-        match[4] != null
-          ? match[4]
-          : scheme == "ws"
-            ? 80
-            : scheme == "wss"
-              ? 443
-              : null;
-    }
-  }
+  const apiUrl = address ? toApiUrl(address) : null;
 
   const DrawerList = (
     <Box sx={{ width: 350 }} role="presentation" onClick={closeDrawer}>
@@ -84,10 +70,9 @@ export default function SettingsDrawer({
             onClick={(e) => e.stopPropagation()}
           />
         </ListItem>
-        {host != null && port != null ? (
+        {apiUrl ? (
           <ImpExpDump
-            host={host}
-            port={port}
+            apiUrl={apiUrl}
             authtoken={authtoken}
             closeDrawer={() => setOpen(false)}
             showSnackbar={showSnackbar}
@@ -119,9 +104,9 @@ const VisuallyHiddenInput = styled("input")({
   width: 1,
 });
 
-function ImpExpDump({ host, port, authtoken, closeDrawer, showSnackbar }) {
+function ImpExpDump({ apiUrl, authtoken, closeDrawer, showSnackbar }) {
   const upload = (event) => {
-    handleFileUpload(event.target.files, host, port, authtoken)
+    handleFileUpload(event.target.files, apiUrl, authtoken)
       .then(() => showSnackbar("success", "Import complete"))
       .catch((err) =>
         showSnackbar("error", `Import failed: ${errorMessage(err)}`),
@@ -163,7 +148,7 @@ function ImpExpDump({ host, port, authtoken, closeDrawer, showSnackbar }) {
         </ListItemText>
         <Button
           sx={{ flexGrow: 1 }}
-          href={`http://${host}:${port}/api/v1/export`}
+          href={`${apiUrl}/export`}
           target="_blank"
           rel="noopener noreferrer"
           variant="contained"
@@ -186,7 +171,7 @@ function ImpExpDump({ host, port, authtoken, closeDrawer, showSnackbar }) {
         </ListItemText>
         <Button
           sx={{ flexGrow: 1 }}
-          href={`http://${host}:${port}/api/v1/debug/flamegraph/live`}
+          href={`${apiUrl}/debug/flamegraph/live`}
           target="_blank"
           rel="noopener noreferrer"
           variant="contained"
@@ -209,7 +194,7 @@ function ImpExpDump({ host, port, authtoken, closeDrawer, showSnackbar }) {
         </ListItemText>
         <Button
           sx={{ flexGrow: 1 }}
-          href={`http://${host}:${port}/api/v1/debug/heap/live`}
+          href={`${apiUrl}/debug/heap/live`}
           target="_blank"
           rel="noopener noreferrer"
           variant="contained"
@@ -230,13 +215,13 @@ function ImpExpDump({ host, port, authtoken, closeDrawer, showSnackbar }) {
         <ListItemText sx={{ minWidth: "40%", maxWidth: "40%" }}>
           JWT Cookie
         </ListItemText>
-        <JwtCookieButton host={host} port={port} authtoken={authtoken} />
+        <JwtCookieButton apiUrl={apiUrl} authtoken={authtoken} />
       </ListItem>
     </>
   );
 }
 
-function JwtCookieButton({ host, port, authtoken }) {
+function JwtCookieButton({ apiUrl, authtoken }) {
   // TODO change to CLEAR when cookie is already set
 
   const [status, setStatus] = React.useState();
@@ -244,7 +229,7 @@ function JwtCookieButton({ host, port, authtoken }) {
 
   const setCookie = () => {
     axios
-      .post(`http://${host}:${port}/api/v1/login`, null, {
+      .post(`${apiUrl}/login`, null, {
         headers: { Authorization: `Bearer ${authtoken}` },
         withCredentials: true,
       })
@@ -268,7 +253,7 @@ function JwtCookieButton({ host, port, authtoken }) {
   );
 }
 
-async function handleFileUpload(files, host, port, authtoken) {
+async function handleFileUpload(files, apiUrl, authtoken) {
   const file = files[0];
   if (!file) {
     throw new Error("No file selected");
@@ -278,7 +263,7 @@ async function handleFileUpload(files, host, port, authtoken) {
 
   return new Promise((res, rej) => {
     axios
-      .post(`http://${host}:${port}/api/v1/import`, bytes, {
+      .post(`${apiUrl}/import`, bytes, {
         headers: { Authorization: `Bearer ${authtoken}` },
       })
       .then(res)

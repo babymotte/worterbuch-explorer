@@ -263,3 +263,36 @@ test("a failed import is reported", async () => {
     expect(screen.getByText("Import failed: Network Error")).toBeTruthy(),
   );
 });
+
+test.each([
+  ["ws", "a:8080", "http://a:8080/api/v1"],
+  ["wss", "a", "https://a/api/v1"],
+  ["wss", "ws1.example:8443", "https://ws1.example:8443/api/v1"],
+  ["ws", "[::1]:8080", "http://[::1]:8080/api/v1"],
+])("settings for %s://%s use %s", async (scheme, endpoint, apiUrl) => {
+  const post = vi.spyOn(axios, "post").mockResolvedValue({});
+  await startApp([{ scheme, endpoints: [endpoint], authToken: "token" }]);
+  await accept(attempts[0]);
+  await click(screen.getByLabelText("Settings"));
+
+  const links = [...document.querySelectorAll("a[href]")].map((a) =>
+    a.getAttribute("href"),
+  );
+  expect(links).toEqual([
+    `${apiUrl}/export`,
+    `${apiUrl}/debug/flamegraph/live`,
+    `${apiUrl}/debug/heap/live`,
+  ]);
+
+  post.mockClear();
+  await click(screen.getByText("Set", { selector: ".MuiDrawer-root button" }));
+  const file = new File(["{}"], "dump.json.gz");
+  file.arrayBuffer = () => Promise.resolve(new ArrayBuffer(2));
+  const input = document.querySelector('input[accept=".json.gz"]');
+  fireEvent.change(input, { target: { files: [file] } });
+  await settle();
+  expect(post.mock.calls.map(([url]) => url)).toEqual([
+    `${apiUrl}/login`,
+    `${apiUrl}/import`,
+  ]);
+});
